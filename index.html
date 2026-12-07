@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fridge Voice</title>
+<meta name="description" content="Voice remote for a Samsung SmartThings fridge, in English and Hebrew.">
+<meta name="theme-color" content="#0f4c5c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='7' y='2' width='18' height='28' rx='4' fill='%230f4c5c'/%3E%3Cpath d='M7 13h18' stroke='%23fff' stroke-width='2'/%3E%3Ccircle cx='21' cy='20' r='2.5' fill='%23e4572e'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly kitchen appliance, calm and practical
+   IDEA: the fridge's own control panel: enamel face, one big round button
+   PICTURE: the mic button with a frost ring that pulses while listening
+   COLOUR and TYPE: enamel white, deep teal panel, tomato accent; Rubik (Latin + Hebrew)
+   LAYOUT: one column: readings strip, big button, transcript, quick keys, settings */
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f8,#0b1a1f);--panel:light-dark(#ffffff,#12262d);
+--ink:light-dark(#10232a,#e6f0f2);--soft:light-dark(#5b6f76,#93a9b0);--teal:#0f4c5c;--teal2:light-dark(#d9e8eb,#1b3a43);
+--accent:#e4572e;--ok:#2a9d6f;--line:light-dark(#dbe4e7,#22404a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--teal);color:#fff;padding:18px max(5vw,16px) 22px}
+h1{margin:0;font-size:26px;line-height:1.1;font-weight:700}
+.read{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{background:rgba(255,255,255,.14);border-radius:999px;padding:5px 12px;font-size:14px;white-space:nowrap}
+main{max-width:640px;margin:0 auto;padding:0 max(4vw,14px) 40px}
+.stage{display:grid;justify-items:center;gap:14px;padding:28px 0 18px}
+#mic{width:148px;height:148px;border-radius:50%;border:0;background:var(--accent);color:#fff;cursor:pointer;
+box-shadow:0 10px 24px rgba(228,87,46,.35),inset 0 -6px 0 rgba(0,0,0,.15);display:grid;place-items:center;position:relative}
+#mic svg{width:58px;height:58px}
+#mic.on::after{content:"";position:absolute;inset:-12px;border-radius:50%;border:4px solid #8fd3e0;animation:p 1.2s ease-out infinite}
+@keyframes p{from{transform:scale(.9);opacity:1}to{transform:scale(1.25);opacity:0}}
+@media(prefers-reduced-motion:reduce){#mic.on::after{animation:none}}
+.langs{display:flex;gap:6px;background:var(--teal2);padding:4px;border-radius:999px}
+.langs button{border:0;background:none;color:var(--ink);font:inherit;padding:8px 16px;border-radius:999px;min-height:40px;cursor:pointer}
+.langs button[aria-pressed=true]{background:var(--teal);color:#fff}
+.hint{color:var(--soft);font-size:14px;text-align:center;margin:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:12px}
+.heard{font-size:14px;color:var(--soft)}.heard b{color:var(--ink);font-weight:500}
+.reply{font-size:19px;font-weight:500;margin-top:4px}
+.err{color:var(--accent)}
+h2{font-size:17px;margin:26px 0 8px}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.keys button,.btn{font:inherit;font-size:15px;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;padding:8px 10px}
+.keys button:active,.btn:active{transform:translateY(1px)}
+.btn.main{background:var(--teal);color:#fff;border-color:var(--teal)}
+form.say{display:flex;gap:8px;margin-top:12px}
+input,textarea{font:inherit;font-size:16px;width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+textarea{min-height:150px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+:focus-visible{outline:3px solid #8fd3e0;outline-offset:2px}
+label{display:block;font-size:14px;color:var(--soft);margin:10px 0 4px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.timers{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.timer{background:var(--teal2);border-radius:999px;padding:6px 12px;font-variant-numeric:tabular-nums}
+details summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}
+.small{font-size:13px;color:var(--soft)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Fridge Voice</h1>
+  <div class="read" id="read"><span class="chip">Not connected yet</span></div>
+</header>
+<main>
+  <div class="stage">
+    <button id="mic" aria-label="Tap and speak">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    </button>
+    <div class="langs" role="group" aria-label="Language">
+      <button data-lang="en-US" aria-pressed="true">English</button>
+      <button data-lang="he-IL" aria-pressed="false">עברית</button>
+    </div>
+    <p class="hint" id="hint">Tap the button and say a command</p>
+  </div>
+
+  <div class="card" aria-live="polite">
+    <div class="heard" id="heard">Heard: <b>—</b></div>
+    <div class="reply" id="reply">Try "status" or "turn on shabbat mode".</div>
+    <div class="timers" id="timers"></div>
+  </div>
+
+  <form class="say" id="sayForm">
+    <input id="sayInput" placeholder="Or type a command" autocomplete="off">
+    <button class="btn main" type="submit">Go</button>
+  </form>
+
+  <h2>Quick keys</h2>
+  <div class="keys" id="keys"></div>
+
+  <h2>Settings</h2>
+  <div class="card">
+    <details id="setup">
+      <summary>SmartThings connection</summary>
+      <label for="tok">Personal access token</label>
+      <input id="tok" type="password" autocomplete="off" placeholder="Paste token">
+      <p class="small">Create one at account.smartthings.com/tokens with device read and control permissions. It's stored only on this phone.</p>
+      <label for="dev">Fridge</label>
+      <select id="dev" class="btn" style="width:100%"><option value="">Connect first</option></select>
+      <div class="row">
+        <button class="btn main" id="connect" type="button">Connect</button>
+        <label style="margin:0;display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="hands" style="width:auto"> Keep listening</label>
+      </div>
+    </details>
+    <details>
+      <summary>My custom commands</summary>
+      <p class="small">A JSON list. Each item: "phrases", plus any of "do" (action names below), "say".</p>
+      <textarea id="custom" spellcheck="false"></textarea>
+      <div class="row"><button class="btn main" id="saveCustom" type="button">Save</button><span class="small" id="customMsg"></span></div>
+      <p class="small" id="actionNames"></p>
+    </details>
+  </div>
+</main>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('fv_' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('fv_' + k, JSON.stringify(v)); } catch {} }
+};
+// A setup link may carry the token in the hash (#t=...&d=...); save it and clear it from the address bar.
+(() => {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('t')) { store.set('token', h.get('t')); if (h.get('d')) store.set('device', h.get('d'));
+    history.replaceState(null, '', location.pathname); }
+})();
+
+let lang = store.get('lang', 'en-US');
+const BASE = 'https://api.smartthings.com/v1';
+const token = () => store.get('token', '');
+const device = () => store.get('device', '');
+
+// ── output: speech, beeps ──────────────────────────────────────────
+let actx;
+function audio() { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; }
+function tone(freq, ms, at) {
+  const a = audio(), o = a.createOscillator(), g = a.createGain();
+  o.type = 'sine'; o.frequency.value = freq; o.connect(g); g.connect(a.destination);
+  const t = a.currentTime + at; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000); o.start(t); o.stop(t + ms / 1000 + 0.02);
+}
+function beeps(n = 1, freq = 1000) { for (let i = 0; i < Math.min(n, 10); i++) tone(freq, 220, i * 0.38); return wait(n * 380); }
+function tune() { [[523, 0], [659, .18], [784, .36], [1047, .54]].forEach(([f, t]) => tone(f, t === .54 ? 380 : 170, t)); return wait(1000); }
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function say(text, cls) {
+  const el = $('#reply'); el.textContent = text; el.className = 'reply' + (cls ? ' ' + cls : '');
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; speechSynthesis.speak(u); } catch {}
+}
+
+// ── SmartThings ────────────────────────────────────────────────────
+async function api(path, opts = {}) {
+  if (!token()) throw new Error('Open Settings and connect to SmartThings first.');
+  const r = await fetch(BASE + path, { ...opts, headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' } });
+  if (r.status === 401) throw new Error('SmartThings refused the token. It may have expired: make a new one in Settings.');
+  if (!r.ok) throw new Error('SmartThings error ' + r.status);
+  return r.json();
+}
+const comps = async () => (await api(`/devices/${device()}/status`)).components;
+const val = (c, comp, cap, attr) => c?.[comp]?.[cap]?.[attr]?.value;
+async function cmd(capability, command, args = [], component = 'main') {
+  await api(`/devices/${device()}/commands`, { method: 'POST', body: JSON.stringify({ commands: [{ component, capability, command, arguments: args }] }) });
+}
+const onOff = v => (v === true || v === 'on') ? 'on' : 'off';
+
+async function refreshReadings() {
+  if (!token() || !device()) return;
+  try {
+    const c = await comps();
+    const chips = [
+      ['Door', val(c, 'main', 'contactSensor', 'contact')],
+      ['Fridge', val(c, 'cooler', 'temperatureMeasurement', 'temperature') + '°'],
+      ['Freezer', val(c, 'freezer', 'temperatureMeasurement', 'temperature') + '°'],
+      ['Shabbat', onOff(val(c, 'main', 'samsungce.sabbathMode', 'status'))],
+    ];
+    $('#read').innerHTML = chips.map(() => '<span class="chip"></span>').join('');
+    [...$('#read').children].forEach((el, i) => el.textContent = chips[i][0] + ': ' + chips[i][1]);
+    return c;
+  } catch (e) { $('#read').innerHTML = '<span class="chip"></span>'; $('#read').firstChild.textContent = e.message; }
+}
+
+// ── actions ────────────────────────────────────────────────────────
+const JOKES = ['Why did the tomato blush? Because it saw the salad dressing.', 'What do you call a cold dog? A chili dog.',
+  'What did the fridge say to the milk? Don\'t spoil the mood.', "I'm not saying I'm cool, but I keep everything at three degrees."];
+const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, sixty: 60, once: 1, twice: 2,
+  'אחת': 1, 'אחד': 1, 'שתיים': 2, 'שתי': 2, 'שלוש': 3, 'ארבע': 4, 'חמש': 5, 'עשר': 10, 'עשרים': 20, 'שלושים': 30 };
+const num = w => w && (/^\d+$/.test(w) ? +w : NUM[w]);
+
+async function setMode(label, capability, on, command) {
+  await cmd(capability, ...command(on)); say(`${label} turned ${on ? 'on' : 'off'}.`); setTimeout(refreshReadings, 3000);
+}
+async function adjust(component, delta) {
+  const label = component === 'cooler' ? 'fridge' : 'freezer', c = await comps();
+  const cur = val(c, component, 'thermostatCoolingSetpoint', 'coolingSetpoint'), rng = val(c, component, 'thermostatCoolingSetpoint', 'coolingSetpointRange') || {};
+  const nw = cur + delta;
+  if (nw < (rng.minimum ?? nw) || nw > (rng.maximum ?? nw)) return say(`The ${label} is already at its ${delta < 0 ? 'coldest' : 'warmest'} setting, ${cur} degrees.`);
+  await cmd('thermostatCoolingSetpoint', 'setCoolingSetpoint', [nw], component); say(`The ${label} is now set to ${nw} degrees.`);
+}
+
+const timers = [];
+function drawTimers() {
+  $('#timers').innerHTML = timers.map(() => '<span class="timer"></span>').join('');
+  [...$('#timers').children].forEach((el, i) => { const s = Math.max(0, Math.round((timers[i].end - Date.now()) / 1000));
+    el.textContent = `${timers[i].label} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; });
+}
+setInterval(() => { for (const t of [...timers]) if (Date.now() >= t.end) { timers.splice(timers.indexOf(t), 1);
+  beeps(3, 1200).then(() => { say(`Your ${t.label} timer is done.`); beeps(3, 1200); }); } drawTimers(); }, 1000);
+function setTimer(text) {
+  const m = text.match(/([\w֐-׿-]+)\s+(second|minute|hour|שניות|שנייה|דקות|דקה|שעות|שעה)/i);
+  const n = m && num(m[1].toLowerCase());
+  if (!n) return say('How long? Say, for example, set a timer for five minutes.');
+  const u = m[2].toLowerCase(), unit = /^(second|שני)/.test(u) ? 'second' : /^(minute|דק)/.test(u) ? 'minute' : 'hour';
+  const label = `${n} ${unit}${n === 1 ? '' : 's'}`;
+  timers.push({ label, end: Date.now() + n * { second: 1, minute: 60, hour: 3600 }[unit] * 1000 }); drawTimers();
+  beeps(1); say(`Timer set for ${label}.`);
+}
+
+let doorWatch = null;
+function watchDoor() {
+  if (doorWatch) return say("I'm already watching the door.");
+  let since = null, warned = 0;
+  doorWatch = setInterval(async () => {
+    const c = await refreshReadings(); if (!c) return;
+    const now = Date.now();
+    if (val(c, 'main', 'contactSensor', 'contact') === 'open') {
+      since = since || now;
+      if (now - since >= 60000 && now - warned >= 60000) { warned = now; await beeps(3, 1500); say('The fridge door is still open!'); }
+    } else { if (warned) say('Thanks for closing the door.'); since = null; warned = 0; }
+  }, 15000);
+  beeps(1); say("Watching the door while this app is open. I'll beep if it stays open over a minute.");
+}
+
+const ACTIONS = {
+  status: async () => { const c = await comps();
+    say(`Door is ${val(c, 'main', 'contactSensor', 'contact')}. Fridge ${val(c, 'cooler', 'temperatureMeasurement', 'temperature')} degrees, freezer ${val(c, 'freezer', 'temperatureMeasurement', 'temperature')}. ` +
+      `Power cool ${onOff(val(c, 'main', 'samsungce.powerCool', 'activated'))}, power freeze ${onOff(val(c, 'main', 'samsungce.powerFreeze', 'activated'))}, Shabbat mode ${onOff(val(c, 'main', 'samsungce.sabbathMode', 'status'))}. ` +
+      `Water filter ${val(c, 'main', 'custom.waterFilter', 'waterFilterUsage')} percent used.`); },
+  door: async () => say(`The fridge door is ${val(await comps(), 'main', 'contactSensor', 'contact')}.`),
+  temperature: async () => { const c = await comps(); say(`The fridge is ${val(c, 'cooler', 'temperatureMeasurement', 'temperature')} degrees and the freezer is ${val(c, 'freezer', 'temperatureMeasurement', 'temperature')} degrees.`); },
+  water_filter: async () => say(`The water filter is ${val(await comps(), 'main', 'custom.waterFilter', 'waterFilterUsage')} percent used.`),
+  power_cool_on: () => setMode('Power cool', 'samsungce.powerCool', true, on => [on ? 'activate' : 'deactivate']),
+  power_cool_off: () => setMode('Power cool', 'samsungce.powerCool', false, on => [on ? 'activate' : 'deactivate']),
+  power_freeze_on: () => setMode('Power freeze', 'samsungce.powerFreeze', true, on => [on ? 'activate' : 'deactivate']),
+  power_freeze_off: () => setMode('Power freeze', 'samsungce.powerFreeze', false, on => [on ? 'activate' : 'deactivate']),
+  sabbath_on: () => setMode('Shabbat mode', 'samsungce.sabbathMode', true, on => [on ? 'on' : 'off']),
+  sabbath_off: () => setMode('Shabbat mode', 'samsungce.sabbathMode', false, on => [on ? 'on' : 'off']),
+  vacation_on: () => setMode('Vacation mode', 'samsungce.fridgeVacationMode', true, on => ['setVacationMode', [on ? 'on' : 'off']]),
+  vacation_off: () => setMode('Vacation mode', 'samsungce.fridgeVacationMode', false, on => ['setVacationMode', [on ? 'on' : 'off']]),
+  ice_maker_on: async () => { await cmd('switch', 'on', [], 'icemaker'); say('Ice maker turned on.'); },
+  ice_maker_off: async () => { await cmd('switch', 'off', [], 'icemaker'); say('Ice maker turned off.'); },
+  fridge_colder: () => adjust('cooler', -1), fridge_warmer: () => adjust('cooler', 1),
+  freezer_colder: () => adjust('freezer', -1), freezer_warmer: () => adjust('freezer', 1),
+  beep: () => beeps(1), tune: () => tune(),
+  time: () => say(`It's ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`),
+  joke: () => say(JOKES[Math.floor(Math.random() * JOKES.length)]),
+  watch_door: () => watchDoor(),
+  stop_watching_door: () => { if (!doorWatch) return say("I wasn't watching the door."); clearInterval(doorWatch); doorWatch = null; say('Stopped watching the door.'); },
+  cancel_timers: () => { const n = timers.length; timers.length = 0; drawTimers(); say(n ? `Cancelled ${n} timer${n > 1 ? 's' : ''}.` : 'There are no timers running.'); },
+  help: () => say('Try: status, temperature, make the fridge colder, turn on shabbat mode, power freeze on, ice maker on, set a timer for five minutes, watch the door, beep three times, party mode, or tell me a joke.'),
+};
+// Order matters: more specific phrases first ("כבה שבת" before "שבת", "watch the door" before "door").
+const COMMANDS = [
+  [['stop watching the door', 'stop watching', 'הפסק לשמור'], 'stop_watching_door'],
+  [['watch the door', 'watch door', 'שמור על הדלת'], 'watch_door'],
+  [['cancel the timer', 'cancel timer', 'stop the timer', 'בטל טיימר'], 'cancel_timers'],
+  [['timer', 'טיימר'], t => setTimer(t)],
+  [['beep', 'צפצף', 'צפצוף'], t => { const m = t.match(/(?:beep|צפצף)\s+([\w֐-׿]+)/i); return beeps(num(m && m[1].toLowerCase()) || 1); }],
+  [['turn off shabbat', 'turn off sabbath', 'shabbat mode off', 'sabbath off', 'כבה שבת', 'כבה מצב שבת'], 'sabbath_off'],
+  [['shabbat', 'sabbath', 'שבת'], 'sabbath_on'],
+  [['vacation off', 'turn off vacation', 'כבה חופשה'], 'vacation_off'],
+  [['vacation', 'חופשה'], 'vacation_on'],
+  [['power cool off', 'stop cool', 'כבה קירור'], 'power_cool_off'],
+  [['power cool', 'cool fast', 'קירור מהיר', 'הפעל קירור', 'פאואר קול'], 'power_cool_on'],
+  [['power freeze off', 'stop freeze', 'כבה הקפאה'], 'power_freeze_off'],
+  [['power freeze', 'freeze fast', 'הקפאה מהירה', 'הפעל הקפאה', 'פאואר פריז'], 'power_freeze_on'],
+  [['freezer colder', 'מקפיא קר יותר'], 'freezer_colder'],
+  [['freezer warmer', 'מקפיא חם יותר'], 'freezer_warmer'],
+  [['fridge colder', 'colder', 'קר יותר'], 'fridge_colder'],
+  [['fridge warmer', 'warmer', 'חם יותר'], 'fridge_warmer'],
+  [['ice maker off', 'off the ice maker', 'off ice maker', 'כבה קרח', 'כבה מכונת קרח'], 'ice_maker_off'],
+  [['ice maker', 'הפעל קרח', 'מכונת קרח'], 'ice_maker_on'],
+  [['temperature', 'how cold', 'טמפרטורה', 'כמה קר'], 'temperature'],
+  [['water filter', 'filter', 'פילטר', 'מסנן'], 'water_filter'],
+  [['door', 'דלת'], 'door'],
+  [['play a tune', 'tune', 'music', 'מנגינה', 'תנגן'], 'tune'],
+  [['what time', 'מה השעה'], 'time'],
+  [['joke', 'בדיחה'], 'joke'],
+  [['what can you do', 'help', 'עזרה'], 'help'],
+  [['status', 'how is the fridge', 'סטטוס', 'מה המצב', 'מצב'], 'status'],
+];
+const DEFAULT_CUSTOM = [
+  { phrases: ['good morning', 'בוקר טוב'], do: ['beep'], say: 'Good morning!' },
+  { phrases: ['party', 'מסיבה'], do: ['tune', 'ice_maker_on', 'power_freeze_on', 'power_cool_on'], say: 'Party mode! Drinks will be cold soon.' },
+  { phrases: ["i'm home", 'i am home', 'הגעתי הביתה'], do: ['beep'], say: 'Welcome home!' },
+  { phrases: ['shopping time', 'הולך לקניות'], do: ['power_cool_on', 'power_freeze_on'], say: 'Ready for groceries.' },
+];
+let custom = store.get('custom', DEFAULT_CUSTOM);
+
+function find(text) {
+  const t = text.toLowerCase().trim();
+  for (const c of custom) if ((c.phrases || []).some(p => p && t.includes(p.toLowerCase()))) return async () => {
+    for (const a of c.do || []) if (ACTIONS[a]) await ACTIONS[a]();
+    if (c.say) say(c.say);
+  };
+  for (const [phrases, act] of COMMANDS) if (phrases.some(p => t.includes(p))) return typeof act === 'function' ? () => act(t) : ACTIONS[act];
+  return null;
+}
+async function run(texts) {
+  $('#heard').innerHTML = 'Heard: <b></b>'; $('#heard').lastChild.textContent = texts[0] || '—';
+  for (const t of texts) { const fn = find(t); if (fn) {
+    try { await fn(); } catch (e) { say(e.message, 'err'); } return; } }
+  say("Sorry, I didn't understand that command.", 'err');
+}
+
+// ── speech recognition ─────────────────────────────────────────────
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec, listening = false;
+function listen() {
+  audio();
+  if (!SR) { say('This browser has no voice recognition. Use Chrome on Android or Safari on iPhone, or type below.', 'err'); return; }
+  if (listening) { rec.stop(); return; }
+  rec = new SR(); rec.lang = lang; rec.interimResults = false; rec.maxAlternatives = 3;
+  rec.onstart = () => { listening = true; $('#mic').classList.add('on'); $('#hint').textContent = 'Listening…'; };
+  rec.onresult = e => run([...e.results[0]].map(a => a.transcript));
+  rec.onerror = e => { if (e.error === 'not-allowed') say('Microphone blocked. Allow it for this site in the browser settings.', 'err'); };
+  rec.onend = () => { listening = false; $('#mic').classList.remove('on'); $('#hint').textContent = 'Tap the button and say a command';
+    if ($('#hands').checked) setTimeout(listen, 400); };
+  rec.start();
+}
+$('#mic').addEventListener('click', listen);
+for (const b of document.querySelectorAll('.langs button')) {
+  b.setAttribute('aria-pressed', b.dataset.lang === lang);
+  b.addEventListener('click', () => { lang = b.dataset.lang; store.set('lang', lang);
+    document.querySelectorAll('.langs button').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+}
+$('#sayForm').addEventListener('submit', e => { e.preventDefault(); audio(); const v = $('#sayInput').value.trim(); if (v) run([v]); $('#sayInput').value = ''; });
+$('#hands').checked = store.get('hands', false);
+$('#hands').addEventListener('change', () => store.set('hands', $('#hands').checked));
+
+// ── quick keys ─────────────────────────────────────────────────────
+const KEYS = [['Status', 'status'], ['Temperature', 'temperature'], ['Shabbat on', 'sabbath_on'], ['Shabbat off', 'sabbath_off'],
+  ['Power Freeze on', 'power_freeze_on'], ['Power Freeze off', 'power_freeze_off'], ['Power Cool on', 'power_cool_on'], ['Power Cool off', 'power_cool_off'],
+  ['Timer 5 min', () => setTimer('5 minutes')], ['Watch the door', 'watch_door'], ['Beep', 'beep'], ['Play tune', 'tune']];
+$('#keys').innerHTML = KEYS.map(([l], i) => `<button type="button" data-i="${i}">${l}</button>`).join('');
+$('#keys').addEventListener('click', async e => { const b = e.target.closest('button'); if (!b) return; audio();
+  const a = KEYS[b.dataset.i][1]; try { await (typeof a === 'function' ? a() : ACTIONS[a]()); } catch (er) { say(er.message, 'err'); } });
+
+// ── settings ───────────────────────────────────────────────────────
+$('#tok').value = token();
+async function loadDevices() {
+  const list = (await api('/devices')).items || [];
+  const fridges = list.filter(d => d.components?.some(c => c.capabilities?.some(x => x.id === 'refrigeration' || x.id === 'samsungce.powerFreeze')));
+  const show = fridges.length ? fridges : list;
+  $('#dev').innerHTML = show.map(() => '<option></option>').join('');
+  [...$('#dev').options].forEach((o, i) => { o.value = show[i].deviceId; o.textContent = show[i].label || show[i].name; });
+  if (!device() || !show.some(d => d.deviceId === device())) store.set('device', show[0]?.deviceId || '');
+  $('#dev').value = device();
+}
+$('#connect').addEventListener('click', async () => {
+  store.set('token', $('#tok').value.trim());
+  try { await loadDevices(); await refreshReadings(); say('Connected to the fridge.'); $('#setup').open = false; }
+  catch (e) { say(e.message, 'err'); }
+});
+$('#dev').addEventListener('change', () => { store.set('device', $('#dev').value); refreshReadings(); });
+$('#custom').value = JSON.stringify(custom, null, 2);
+$('#actionNames').textContent = 'Action names: ' + Object.keys(ACTIONS).join(', ');
+$('#saveCustom').addEventListener('click', () => {
+  try { const v = JSON.parse($('#custom').value); if (!Array.isArray(v)) throw new Error('It must be a list [ ... ]');
+    const bad = v.flatMap(c => (c.do || []).filter(a => !ACTIONS[a])); if (bad.length) throw new Error('Unknown action: ' + bad.join(', '));
+    custom = v; store.set('custom', v); $('#customMsg').textContent = 'Saved.'; }
+  catch (e) { $('#customMsg').textContent = 'Not saved: ' + e.message; }
+});
+
+if (token()) loadDevices().then(refreshReadings).catch(e => say(e.message, 'err'));
+else $('#setup').open = true;
+setInterval(() => { if (!doorWatch) refreshReadings(); }, 60000);
+}
+</script>
+</body>
+</html>
